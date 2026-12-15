@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LASER BATTLER ONLINE</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Title / Connect Screen -->
+    <section id="screen-title" class="screen active">
+      <div class="title-card">
+        <div class="logo-badge">CLOUDFLARE REALTIME EDITION</div>
+        <h1 class="game-title">LASER BATTLER <span>ONLINE</span></h1>
+        <p class="subtitle">壁反射レーザーとサブ装備で戦う2Dオンライン対戦アクション</p>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="input-name">プレイヤー名</label>
+            <input id="input-name" type="text" maxlength="14" placeholder="PLAYER" value="BATTLER" />
+          </div>
+          <div class="field">
+            <label for="input-room">ルームコード</label>
+            <div class="room-input-row">
+              <input id="input-room" type="text" maxlength="8" placeholder="MAIN" value="MAIN" />
+              <button id="btn-random-room" class="btn secondary" type="button" title="ランダム生成">🎲</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="select-sub1">サブ装備 1 (Xキー)</label>
+            <select id="select-sub1"></select>
+          </div>
+          <div class="field">
+            <label for="select-sub2">サブ装備 2 (Cキー)</label>
+            <select id="select-sub2"></select>
+          </div>
+        </div>
+
+        <div class="actions-row">
+          <button id="btn-join" class="btn primary big" type="button">ルームに参加 / 作成</button>
+        </div>
+
+        <div class="rooms-panel">
+          <div class="rooms-header">
+            <span>公開ルーム一覧</span>
+            <button id="btn-refresh-rooms" class="btn tiny secondary" type="button">更新</button>
+          </div>
+          <div id="room-list" class="room-list">
+            <div class="room-empty">読み込み中...</div>
+          </div>
+        </div>
+
+        <div class="controls-help">
+          <h3>操作方法</h3>
+          <div class="keys-grid">
+            <div><kbd>↑↓←→</kbd> / <kbd>WASD</kbd> 移動</div>
+            <div><kbd>Shift</kbd> + 移動 向き固定 (平行移動)</div>
+            <div><kbd>Z</kbd> / <kbd>Space</kbd> レーザー発射</div>
+            <div><kbd>X</kbd> / <kbd>C</kbd> サブ装備 1 / 2</div>
+            <div><kbd>Tab</kbd> スコアボード表示</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Screen -->
+    <section id="screen-game" class="screen">
+      <header class="top-hud">
+        <div class="hud-left">
+          <span class="room-pill">ROOM: <strong id="hud-room">MAIN</strong></span>
+          <span id="hud-mode" class="mode-pill">デスマッチ (15キル)</span>
+          <span id="hud-timer" class="timer-pill">03:00</span>
+        </div>
+        <div id="hud-team-scores" class="team-scores hidden">
+          <span class="team-red">RED <strong id="score-red">0</strong></span>
+          <span class="vs">VS</span>
+          <span class="team-blue">BLUE <strong id="score-blue">0</strong></span>
+        </div>
+        <div class="hud-right">
+          <span id="hud-ping" class="ping-pill">-- ms</span>
+          <button id="btn-mute" class="btn tiny secondary" type="button">🔊 音ON</button>
+          <button id="btn-leave" class="btn tiny danger" type="button">退出</button>
+        </div>
+      </header>
+
+      <div class="arena-wrap">
+        <canvas id="game-canvas" width="1200" height="800"></canvas>
+
+        <!-- Kill feed -->
+        <div id="kill-feed" class="kill-feed"></div>
+
+        <!-- Waiting Lobby Overlay -->
+        <div id="overlay-waiting" class="overlay hidden">
+          <div class="overlay-card">
+            <h2>待機ロビー <span id="lobby-room-code"></span></h2>
+            <div class="lobby-columns">
+              <div class="lobby-players">
+                <h3>参加プレイヤー (<span id="lobby-player-count">0</span>/6)</h3>
+                <ul id="lobby-player-list" class="player-list"></ul>
+                <div class="bot-controls">
+                  <button id="btn-add-bot" class="btn secondary" type="button">+ CPU追加</button>
+                  <button id="btn-remove-bot" class="btn secondary" type="button">- CPU削除</button>
+                </div>
+              </div>
+              <div class="lobby-settings">
+                <h3>ルール設定</h3>
+                <div class="field">
+                  <label for="cfg-mode">モード</label>
+                  <select id="cfg-mode">
+                    <option value="deathmatch">個人戦 (デスマッチ)</option>
+                    <option value="team">チーム戦 (RED vs BLUE)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cfg-map">マップ</label>
+                  <select id="cfg-map"></select>
+                </div>
+                <div class="field" id="cfg-kills-wrap">
+                  <label for="cfg-kills">勝利キル数</label>
+                  <select id="cfg-kills">
+                    <option value="10">10 キル</option>
+                    <option value="15" selected>15 キル</option>
+                    <option value="20">20 キル</option>
+                  </select>
+                </div>
+                <div class="field" id="cfg-time-wrap">
+                  <label for="cfg-time">制限時間</label>
+                  <select id="cfg-time">
+                    <option value="120">2 分</option>
+                    <option value="180" selected>3 分</option>
+                    <option value="300">5 分</option>
+                  </select>
+                </div>
+                <div id="team-switch-wrap" class="team-switch hidden">
+                  <span>自チーム:</span>
+                  <button id="btn-team-red" class="btn tiny red" type="button">RED</button>
+                  <button id="btn-team-blue" class="btn tiny blue" type="button">BLUE</button>
+                </div>
+                <div class="lobby-sub-select">
+                  <div class="field">
+                    <label for="lobby-sub1">サブ1 (X)</label>
+                    <select id="lobby-sub1"></select>
+                  </div>
+                  <div class="field">
+                    <label for="lobby-sub2">サブ2 (C)</label>
+                    <select id="lobby-sub2"></select>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="overlay-actions">
+              <button id="btn-start-match" class="btn primary big" type="button">バトル開始！</button>
+              <p id="host-hint" class="hint-text"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Match Ended Overlay -->
+        <div id="overlay-ended" class="overlay hidden">
+          <div class="overlay-card narrow">
+            <div class="result-badge">MATCH FINISHED</div>
+            <h2 id="result-winner" class="winner-title">WINNER!</h2>
+            <table class="score-table">
+              <thead>
+                <tr>
+                  <th>プレイヤー</th>
+                  <th>KILL</th>
+                  <th>DEATH</th>
+                </tr>
+              </thead>
+              <tbody id="result-tbody"></tbody>
+            </table>
+            <div class="overlay-actions">
+              <button id="btn-return-lobby" class="btn primary big" type="button">ロビーに戻る</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab Scoreboard Overlay -->
+        <div id="overlay-scoreboard" class="overlay hidden">
+          <div class="overlay-card narrow">
+            <h2>戦況スコアボード</h2>
+            <table class="score-table">
+              <thead>
+                <tr>
+                  <th>プレイヤー</th>
+                  <th>KILL</th>
+                  <th>DEATH</th>
+                </tr>
+              </thead>
+              <tbody id="tab-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <footer class="bottom-hud">
+        <div class="hp-box">
+          <span class="label">HP</span>
+          <div class="hp-bar-bg">
+            <div id="hud-hp-fill" class="hp-bar-fill"></div>
+          </div>
+          <span id="hud-hp-text" class="hp-num">100</span>
+        </div>
+        <div class="weapons-box">
+          <div class="weapon-slot">
+            <span class="key-cap">Z</span>
+            <span class="w-name">レーザー</span>
+            <div class="cd-bar"><div id="cd-laser" class="cd-fill"></div></div>
+          </div>
+          <div class="weapon-slot">
+            <span class="key-cap">X</span>
+            <span id="hud-sub1-name" class="w-name">ボム</span>
+            <div class="cd-bar"><div id="cd-sub1" class="cd-fill"></div></div>
+          </div>
+          <div class="weapon-slot">
+            <span class="key-cap">C</span>
+            <span id="hud-sub2-name" class="w-name">ダッシュ</span>
+            <div class="cd-bar"><div id="cd-sub2" class="cd-fill"></div></div>
+          </div>
+        </div>
+        <div id="hud-buffs" class="buffs-box"></div>
+      </footer>
+    </section>
+  </div>
+  <script src="./config.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

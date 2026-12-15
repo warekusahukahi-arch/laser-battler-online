@@ -194,6 +194,26 @@ const screenTitle = $('screen-title');
 const screenGame = $('screen-game');
 const canvas = $('game-canvas');
 const ctx = canvas.getContext('2d');
+const arenaBackground = document.createElement('canvas');
+arenaBackground.width = ARENA_WIDTH;
+arenaBackground.height = ARENA_HEIGHT;
+const arenaBackgroundCtx = arenaBackground.getContext('2d');
+arenaBackgroundCtx.fillStyle = '#060a14';
+arenaBackgroundCtx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+arenaBackgroundCtx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+arenaBackgroundCtx.lineWidth = 1;
+for (let x = 0; x <= ARENA_WIDTH; x += 40) {
+  arenaBackgroundCtx.beginPath();
+  arenaBackgroundCtx.moveTo(x, 0);
+  arenaBackgroundCtx.lineTo(x, ARENA_HEIGHT);
+  arenaBackgroundCtx.stroke();
+}
+for (let y = 0; y <= ARENA_HEIGHT; y += 40) {
+  arenaBackgroundCtx.beginPath();
+  arenaBackgroundCtx.moveTo(0, y);
+  arenaBackgroundCtx.lineTo(ARENA_WIDTH, y);
+  arenaBackgroundCtx.stroke();
+}
 
 // State
 let ws = null;
@@ -379,8 +399,6 @@ $('btn-mute').addEventListener('click', () => {
 });
 
 // Lobby Controls
-$('btn-add-bot').addEventListener('click', () => send({ type: 'add_bot' }));
-$('btn-remove-bot').addEventListener('click', () => send({ type: 'remove_bot' }));
 $('btn-start-match').addEventListener('click', () => send({ type: 'start_match' }));
 $('btn-return-lobby').addEventListener('click', () => send({ type: 'return_lobby' }));
 $('btn-team-red').addEventListener('click', () => send({ type: 'switch_team', team: 'red' }));
@@ -502,9 +520,8 @@ function syncUI() {
       const li = document.createElement('li');
       const teamTag = isTeam ? `[${p.team.toUpperCase()}] ` : '';
       const hostTag = p.id === snapshot.hostId ? '👑 ' : '';
-      const botTag = p.isBot ? '🤖 ' : '';
       li.innerHTML = `
-        <span style="color:${p.color};font-weight:700">${hostTag}${botTag}${teamTag}${p.name}</span>
+        <span style="color:${p.color};font-weight:700">${hostTag}${teamTag}${p.name}</span>
         <span>${SUB_WEAPONS[p.sub1]?.name} / ${SUB_WEAPONS[p.sub2]?.name}</span>
       `;
       ul.appendChild(li);
@@ -678,24 +695,7 @@ function render(nowPerf) {
   const dt = Math.min(0.05, (nowPerf - lastFrameAt) / 1000);
   lastFrameAt = nowPerf;
 
-  ctx.fillStyle = '#060a14';
-  ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-
-  // Grid
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= ARENA_WIDTH; x += 40) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, ARENA_HEIGHT);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= ARENA_HEIGHT; y += 40) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(ARENA_WIDTH, y);
-    ctx.stroke();
-  }
+  ctx.drawImage(arenaBackground, 0, 0);
 
   if (snapshot) {
     const serverNow = Date.now() + serverOffsetMs;
@@ -833,7 +833,7 @@ function render(nowPerf) {
       const bw = 36;
       ctx.fillStyle = '#090e1a';
       ctx.fillRect(p.x - bw / 2, p.y - 24, bw, 4);
-      ctx.fillStyle = p.hp > 40 ? '#34d399' : '#fb7185';
+      ctx.fillStyle = p.hp / p.maxHp > 0.4 ? '#34d399' : '#fb7185';
       ctx.fillRect(p.x - bw / 2, p.y - 24, bw * (p.hp / p.maxHp), 4);
       ctx.restore();
     }

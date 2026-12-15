@@ -425,17 +425,6 @@ kbd {
   font-size: 13px;
 }
 
-.bot-controls {
-  display: flex;
-  gap: 8px;
-}
-
-.bot-controls .btn {
-  flex: 1;
-  font-size: 12px;
-  padding: 7px;
-}
-
 .lobby-settings .field {
   margin-bottom: 8px;
 }

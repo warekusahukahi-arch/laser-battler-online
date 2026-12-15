@@ -55,8 +55,6 @@ interface PlayerRuntime {
   };
   dashUntil: number;
   dashDir: Vec2;
-  botStrafeDir: number;
-  botChangeAt: number;
 }
 
 const PLAYER_COLORS = [
@@ -68,7 +66,6 @@ const PLAYER_COLORS = [
   '#fb923c', // orange
 ];
 
-const BOT_NAMES = ['ALPHA-BOT', 'BETA-BOT', 'GAMMA-BOT', 'DELTA-BOT', 'SIGMA-BOT'];
 const POWERUP_TYPES: PowerupType[] = ['speed', 'rapid', 'reflect', 'triple', 'barrier'];
 
 function stockLimitForMode(mode: GameMode): number | null {
@@ -105,6 +102,7 @@ export class GameRoom extends DurableObject<Env> {
 
   private nextId = 1;
   private lastTickAt = Date.now();
+  private lastStateBroadcastAt = 0;
   private lastItemSpawnAt = Date.now();
   private lastLobbyReportAt = 0;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
@@ -123,6 +121,8 @@ export class GameRoom extends DurableObject<Env> {
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('Expected WebSocket', { status: 426 });
     }
+
+    this.removeLegacyBots();
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -162,18 +162,10 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   private stopLoopIfEmpty(): void {
-    const humanCount = this.sockets.size;
-    if (humanCount === 0) {
+    if (this.sockets.size === 0) {
       if (this.tickTimer !== null) {
         clearInterval(this.tickTimer);
         this.tickTimer = null;
-      }
-      // Remove bots when room becomes empty
-      for (const [id, p] of this.players.entries()) {
-        if (p.isBot) {
-          this.players.delete(id);
-          this.runtime.delete(id);
-        }
       }
       this.phase = 'waiting';
       void this.reportLobby(true);
@@ -186,11 +178,23 @@ export class GameRoom extends DurableObject<Env> {
     this.runtime.delete(playerId);
 
     if (this.hostId === playerId) {
-      const nextHuman = Array.from(this.players.values()).find((p) => !p.isBot);
-      this.hostId = nextHuman ? nextHuman.id : '';
+      const nextPlayer = this.players.values().next().value as PlayerState | undefined;
+      this.hostId = nextPlayer?.id || '';
     }
 
     this.stopLoopIfEmpty();
+  }
+
+  private removeLegacyBots(): void {
+    for (const [id, player] of this.players.entries()) {
+      if ((player as PlayerState & { isBot?: boolean }).isBot) {
+        this.players.delete(id);
+        this.runtime.delete(id);
+      }
+    }
+    if (this.hostId && !this.players.has(this.hostId)) {
+      this.hostId = this.players.values().next().value?.id || '';
+    }
   }
 
   private sendTo(ws: WebSocket, msg: ServerMessage): void {
@@ -231,7 +235,6 @@ export class GameRoom extends DurableObject<Env> {
   private createPlayer(
     id: string,
     name: string,
-    isBot: boolean,
     sub1: SubWeaponId,
     sub2: SubWeaponId
   ): PlayerState {
@@ -248,7 +251,6 @@ export class GameRoom extends DurableObject<Env> {
     return {
       id,
       name: name.trim().slice(0, 14) || 'PLAYER',
-      isBot,
       team,
       color,
       x: spawn.x,
@@ -284,14 +286,12 @@ export class GameRoom extends DurableObject<Env> {
           this.sendTo(ws, { type: 'error', message: 'ルームが満員です (最大6人)' });
           return;
         }
-        const player = this.createPlayer(playerId, msg.name, false, msg.sub1, msg.sub2);
+        const player = this.createPlayer(playerId, msg.name, msg.sub1, msg.sub2);
         this.players.set(playerId, player);
         this.runtime.set(playerId, {
           input: { moveX: 0, moveY: 0, lockAim: false, fire: false, sub1: false, sub2: false },
           dashUntil: 0,
           dashDir: { x: 1, y: 0 },
-          botStrafeDir: 1,
-          botChangeAt: 0,
         });
         if (!this.hostId) {
           this.hostId = playerId;
@@ -351,42 +351,6 @@ export class GameRoom extends DurableObject<Env> {
         }
         if (typeof msg.settings.timeLimitSec === 'number') {
           this.settings.timeLimitSec = Math.max(60, Math.min(300, msg.settings.timeLimitSec));
-        }
-        return;
-      }
-      case 'add_bot': {
-        if (this.players.size >= MAX_PLAYERS || this.phase === 'playing') return;
-        const botIdx = Array.from(this.players.values()).filter((p) => p.isBot).length;
-        const botId = this.uid('bot');
-        const subOptions: SubWeaponId[] = ['bomb', 'jump', 'dash', 'trap', 'shield'];
-        const sub1 = subOptions[botIdx % subOptions.length];
-        const sub2 = subOptions[(botIdx + 2) % subOptions.length];
-        const bot = this.createPlayer(
-          botId,
-          BOT_NAMES[botIdx % BOT_NAMES.length],
-          true,
-          sub1,
-          sub2
-        );
-        this.players.set(botId, bot);
-        this.runtime.set(botId, {
-          input: { moveX: 0, moveY: 0, lockAim: false, fire: false, sub1: false, sub2: false },
-          dashUntil: 0,
-          dashDir: { x: 1, y: 0 },
-          botStrafeDir: Math.random() < 0.5 ? 1 : -1,
-          botChangeAt: 0,
-        });
-        void this.reportLobby(true);
-        return;
-      }
-      case 'remove_bot': {
-        if (this.phase === 'playing') return;
-        const bots = Array.from(this.players.values()).filter((p) => p.isBot);
-        const lastBot = bots[bots.length - 1];
-        if (lastBot) {
-          this.players.delete(lastBot.id);
-          this.runtime.delete(lastBot.id);
-          void this.reportLobby(true);
         }
         return;
       }
@@ -463,17 +427,20 @@ export class GameRoom extends DurableObject<Env> {
       this.updatePlaying(now, dt);
     }
 
-    this.broadcast({
-      type: 'state',
-      snapshot: this.buildSnapshot(now),
-      beams: this.pendingBeams,
-      explosions: this.pendingExplosions,
-      kills: this.pendingKills,
-    });
-
-    this.pendingBeams = [];
-    this.pendingExplosions = [];
-    this.pendingKills = [];
+    const broadcastInterval = this.phase === 'playing' ? 33 : 100;
+    if (now - this.lastStateBroadcastAt >= broadcastInterval) {
+      this.broadcast({
+        type: 'state',
+        snapshot: this.buildSnapshot(now),
+        beams: this.pendingBeams,
+        explosions: this.pendingExplosions,
+        kills: this.pendingKills,
+      });
+      this.lastStateBroadcastAt = now;
+      this.pendingBeams = [];
+      this.pendingExplosions = [];
+      this.pendingKills = [];
+    }
 
     if (now - this.lastLobbyReportAt > 5000) {
       void this.reportLobby(false);
@@ -514,7 +481,7 @@ export class GameRoom extends DurableObject<Env> {
       }
     }
 
-    // Update players & bots
+    // Update players
     for (const p of allPlayers) {
       if (!p.alive) {
         const stockLimit = stockLimitForMode(this.settings.mode);
@@ -535,10 +502,6 @@ export class GameRoom extends DurableObject<Env> {
 
       const rt = this.runtime.get(p.id);
       if (!rt) continue;
-
-      if (p.isBot) {
-        this.updateBotAI(p, rt, allPlayers, map.walls, now);
-      }
 
       // Movement
       let speed = BASE_SPEED;
@@ -854,102 +817,6 @@ export class GameRoom extends DurableObject<Env> {
     this.phase = 'ended';
     this.winnerText = winnerText;
     void this.reportLobby(true);
-  }
-
-  private updateBotAI(
-    bot: PlayerState,
-    rt: PlayerRuntime,
-    allPlayers: PlayerState[],
-    walls: Vec2[][],
-    now: number
-  ): void {
-    if (now >= rt.botChangeAt) {
-      rt.botStrafeDir = Math.random() < 0.5 ? 1 : -1;
-      rt.botChangeAt = now + 900 + Math.random() * 1200;
-    }
-
-    const enemies = allPlayers.filter(
-      (p) =>
-        p.alive &&
-        p.id !== bot.id &&
-        (this.settings.mode !== 'team' || p.team !== bot.team)
-    );
-
-    if (enemies.length === 0) {
-      rt.input = { moveX: 0, moveY: 0, lockAim: false, fire: false, sub1: false, sub2: false };
-      return;
-    }
-
-    let nearest = enemies[0];
-    let minD = dist(bot, nearest);
-    for (let i = 1; i < enemies.length; i++) {
-      const d = dist(bot, enemies[i]);
-      if (d < minD) {
-        minD = d;
-        nearest = enemies[i];
-      }
-    }
-
-    const dx = nearest.x - bot.x;
-    const dy = nearest.y - bot.y;
-    const directAngle = Math.atan2(dy, dx);
-
-    // Check direct shot or simple bounce shot
-    let aimAngle = directAngle;
-    let shouldFire = false;
-    const candidateAngles = [
-      directAngle,
-      directAngle + 0.35,
-      directAngle - 0.35,
-      directAngle + 0.7,
-      directAngle - 0.7,
-    ];
-
-    for (const ang of candidateAngles) {
-      const res = castLaserRay(
-        bot,
-        { x: Math.cos(ang), y: Math.sin(ang) },
-        bot.buffs.reflect ? 2 : 1,
-        walls,
-        allPlayers,
-        bot.id,
-        bot.team,
-        this.settings.mode === 'team',
-        now
-      );
-      if (res.hitPlayerId) {
-        aimAngle = ang;
-        shouldFire = true;
-        break;
-      }
-    }
-
-    bot.angle = aimAngle;
-
-    // Move toward or strafe around enemy
-    const dirX = Math.cos(directAngle);
-    const dirY = Math.sin(directAngle);
-    const strafeX = -dirY * rt.botStrafeDir;
-    const strafeY = dirX * rt.botStrafeDir;
-
-    let moveX = strafeX;
-    let moveY = strafeY;
-    if (minD > 340) {
-      moveX += dirX * 0.8;
-      moveY += dirY * 0.8;
-    } else if (minD < 150) {
-      moveX -= dirX * 0.8;
-      moveY -= dirY * 0.8;
-    }
-
-    rt.input = {
-      moveX,
-      moveY,
-      lockAim: true,
-      fire: shouldFire,
-      sub1: minD < 260 && Math.random() < 0.04,
-      sub2: bot.hp < 50 && Math.random() < 0.05,
-    };
   }
 
   private buildSnapshot(now: number): RoomSnapshot {

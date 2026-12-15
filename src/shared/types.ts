@@ -16,7 +16,7 @@ export const MAX_PLAYERS = 6;
 export const BASE_SPEED = 240; // px/sec
 export const LASER_COOLDOWN_MS = 600;
 export const LASER_DAMAGE = 38;
-export const MAX_HP = 100;
+export const MAX_HP = 1;
 export const RESPAWN_TIME_MS = 1800;
 export const INVULN_TIME_MS = 1500;
 
@@ -87,7 +87,6 @@ export interface MapDef {
 export interface PlayerState {
   id: string;
   name: string;
-  isBot: boolean;
   team: TeamId;
   color: string;
   x: number;
@@ -231,12 +230,6 @@ export type ClientMessage =
   | {
       type: 'switch_team';
       team: TeamId;
-    }
-  | {
-      type: 'add_bot';
-    }
-  | {
-      type: 'remove_bot';
     }
   | {
       type: 'start_match';

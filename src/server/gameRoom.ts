@@ -13,6 +13,7 @@ import {
   BombState,
   ClientMessage,
   ExplosionEvent,
+  GameMode,
   INVULN_TIME_MS,
   KillFeedItem,
   LASER_COOLDOWN_MS,
@@ -69,6 +70,13 @@ const PLAYER_COLORS = [
 
 const BOT_NAMES = ['ALPHA-BOT', 'BETA-BOT', 'GAMMA-BOT', 'DELTA-BOT', 'SIGMA-BOT'];
 const POWERUP_TYPES: PowerupType[] = ['speed', 'rapid', 'reflect', 'triple', 'barrier'];
+
+function stockLimitForMode(mode: GameMode): number | null {
+  if (mode === 'stock1') return 1;
+  if (mode === 'stock3') return 3;
+  if (mode === 'stock5') return 5;
+  return null;
+}
 
 export class GameRoom extends DurableObject<Env> {
   private roomCode = 'MAIN';
@@ -287,7 +295,7 @@ export class GameRoom extends DurableObject<Env> {
         });
         if (!this.hostId) {
           this.hostId = playerId;
-          if (msg.mode === 'team' || msg.mode === 'deathmatch') {
+          if (msg.mode && ['deathmatch', 'team', 'stock1', 'stock3', 'stock5'].includes(msg.mode)) {
             this.settings.mode = msg.mode;
             this.rebalanceTeams();
           }
@@ -331,7 +339,7 @@ export class GameRoom extends DurableObject<Env> {
       }
       case 'update_settings': {
         if (playerId !== this.hostId || this.phase === 'playing') return;
-        if (msg.settings.mode) {
+        if (msg.settings.mode && ['deathmatch', 'team', 'stock1', 'stock3', 'stock5'].includes(msg.settings.mode)) {
           this.settings.mode = msg.settings.mode;
           this.rebalanceTeams();
         }
@@ -509,6 +517,8 @@ export class GameRoom extends DurableObject<Env> {
     // Update players & bots
     for (const p of allPlayers) {
       if (!p.alive) {
+        const stockLimit = stockLimitForMode(this.settings.mode);
+        if (stockLimit !== null && p.deaths >= stockLimit) continue;
         if (now >= p.respawnAt) {
           this.respawnPlayer(p, now);
         }
@@ -814,6 +824,14 @@ export class GameRoom extends DurableObject<Env> {
         attacker.kills >= this.settings.targetKills
       ) {
         this.endMatch(`${attacker.name} の勝利！`);
+      }
+
+      const stockLimit = stockLimitForMode(this.settings.mode);
+      if (stockLimit !== null) {
+        const contenders = Array.from(this.players.values()).filter((p) => p.deaths < stockLimit);
+        if (contenders.length <= 1) {
+          this.endMatch(contenders.length === 1 ? `${contenders[0].name} の勝利！` : '引き分け！');
+        }
       }
     }
   }

@@ -11,6 +11,23 @@ const SUB_WEAPONS = {
   shield: { name: 'シールド', cooldownMs: 6500, desc: '2.5秒バリア' },
 };
 
+function modeLabel(mode) {
+  return ({
+    deathmatch: 'デスマッチ',
+    team: 'チーム戦',
+    stock1: '残機戦 1機',
+    stock3: '残機戦 3機',
+    stock5: '残機戦 5機',
+  })[mode] || 'デスマッチ';
+}
+
+function stockLimitForMode(mode) {
+  if (mode === 'stock1') return 1;
+  if (mode === 'stock3') return 3;
+  if (mode === 'stock5') return 5;
+  return null;
+}
+
 const POWERUP_META = {
   speed: { label: 'SPD', color: '#38bdf8' },
   rapid: { label: 'RPD', color: '#facc15' },
@@ -236,7 +253,7 @@ async function refreshRooms() {
       const div = document.createElement('div');
       div.className = 'room-item';
       const mapName = MAPS[r.mapId]?.name || r.mapId;
-      const modeName = r.mode === 'team' ? 'チーム戦' : '個人戦';
+      const modeName = modeLabel(r.mode);
       const phaseName = r.phase === 'playing' ? '対戦中' : '待機中';
       div.innerHTML = `
         <span><strong>${r.roomCode}</strong> · ${modeName} · ${mapName}</span>
@@ -448,10 +465,15 @@ function syncUI() {
   const serverNow = Date.now() + serverOffsetMs;
 
   // Mode & Timer
-  const isTeam = snapshot.settings.mode === 'team';
+  const mode = snapshot.settings.mode;
+  const isTeam = mode === 'team';
+  const stockLimit = stockLimitForMode(mode);
+  const localPlayer = snapshot.players.find((p) => p.id === myId);
   $('hud-mode').textContent = isTeam
     ? `チーム戦 (${MAPS[snapshot.settings.mapId]?.name || ''})`
-    : `デスマッチ (${snapshot.settings.targetKills}キル先取)`;
+    : stockLimit !== null
+      ? `残機戦 ${stockLimit}機${localPlayer ? ` · 残り ${Math.max(0, stockLimit - localPlayer.deaths)}機` : ''}`
+      : `デスマッチ (${snapshot.settings.targetKills}キル先取)`;
 
   $('hud-team-scores').classList.toggle('hidden', !isTeam);
   $('score-red').textContent = snapshot.teamScores.red;
@@ -493,7 +515,7 @@ function syncUI() {
     $('cfg-kills').value = String(snapshot.settings.targetKills);
     $('cfg-time').value = String(snapshot.settings.timeLimitSec);
 
-    $('cfg-kills-wrap').classList.toggle('hidden', isTeam);
+    $('cfg-kills-wrap').classList.toggle('hidden', mode !== 'deathmatch');
     $('cfg-time-wrap').classList.toggle('hidden', !isTeam);
     $('team-switch-wrap').classList.toggle('hidden', !isTeam);
 
@@ -525,7 +547,7 @@ function syncUI() {
     $('hud-sub1-name').textContent = SUB_WEAPONS[me.sub1]?.name || me.sub1;
     $('hud-sub2-name').textContent = SUB_WEAPONS[me.sub2]?.name || me.sub2;
 
-    const laserCd = me.buffs.rapid ? 480 * 0.55 : 480;
+    const laserCd = me.buffs.rapid ? 600 * 0.7 : 600;
     const sub1Cd = SUB_WEAPONS[me.sub1]?.cooldownMs || 3000;
     const sub2Cd = SUB_WEAPONS[me.sub2]?.cooldownMs || 3000;
 
@@ -568,13 +590,18 @@ function calcReadyPct(readyAt, cd, now) {
 
 function renderScoreTable(tbody) {
   tbody.innerHTML = '';
+  const stockLimit = stockLimitForMode(snapshot.settings.mode);
+  document.querySelectorAll('.score-death-heading').forEach((heading) => {
+    heading.textContent = stockLimit === null ? 'DEATH' : '残機';
+  });
   const sorted = [...snapshot.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
   for (const p of sorted) {
     const tr = document.createElement('tr');
+    const thirdScore = stockLimit === null ? p.deaths : Math.max(0, stockLimit - p.deaths);
     tr.innerHTML = `
       <td style="color:${p.color};font-weight:700">${p.name}</td>
       <td>${p.kills}</td>
-      <td>${p.deaths}</td>
+      <td>${thirdScore}</td>
     `;
     tbody.appendChild(tr);
   }

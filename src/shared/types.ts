@@ -3,7 +3,7 @@ export interface Vec2 {
   y: number;
 }
 
-export type GameMode = 'deathmatch' | 'team';
+export type GameMode = 'deathmatch' | 'team' | 'stock1' | 'stock3' | 'stock5';
 export type TeamId = 'red' | 'blue' | 'none';
 export type SubWeaponId = 'bomb' | 'jump' | 'dash' | 'trap' | 'shield';
 export type PowerupType = 'speed' | 'rapid' | 'reflect' | 'triple' | 'barrier';

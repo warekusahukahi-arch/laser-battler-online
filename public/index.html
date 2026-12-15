@@ -32,6 +32,9 @@
             <select id="input-mode">
               <option value="deathmatch">個人戦 (デスマッチ)</option>
               <option value="team">チーム戦 (RED vs BLUE)</option>
+              <option value="stock1">残機戦 (1機)</option>
+              <option value="stock3">残機戦 (3機)</option>
+              <option value="stock5">残機戦 (5機)</option>
             </select>
           </div>
         </div>
@@ -120,6 +123,9 @@
                   <select id="cfg-mode">
                     <option value="deathmatch">個人戦 (デスマッチ)</option>
                     <option value="team">チーム戦 (RED vs BLUE)</option>
+                    <option value="stock1">残機戦 (1機)</option>
+                    <option value="stock3">残機戦 (3機)</option>
+                    <option value="stock5">残機戦 (5機)</option>
                   </select>
                 </div>
                 <div class="field">
@@ -176,7 +182,7 @@
                 <tr>
                   <th>プレイヤー</th>
                   <th>KILL</th>
-                  <th>DEATH</th>
+                  <th class="score-death-heading">DEATH</th>
                 </tr>
               </thead>
               <tbody id="result-tbody"></tbody>
@@ -196,7 +202,7 @@
                 <tr>
                   <th>プレイヤー</th>
                   <th>KILL</th>
-                  <th>DEATH</th>
+                  <th class="score-death-heading">DEATH</th>
                 </tr>
               </thead>
               <tbody id="tab-tbody"></tbody>

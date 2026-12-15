@@ -220,6 +220,8 @@ let ws = null;
 let myId = null;
 let snapshot = null;
 let serverOffsetMs = 0;
+const playerRenderPositions = new Map();
+let lastPlayerSnapshotAt = 0;
 let seq = 0;
 let pingTimer = null;
 let inputTimer = null;
@@ -230,6 +232,49 @@ const particles = [];
 const killFeed = [];
 
 const keys = new Set();
+
+function updatePlayerRenderPositions(players, now) {
+  const duration = lastPlayerSnapshotAt
+    ? Math.max(16, Math.min(100, now - lastPlayerSnapshotAt))
+    : 0;
+  const presentIds = new Set();
+
+  for (const player of players) {
+    presentIds.add(player.id);
+    const previous = playerRenderPositions.get(player.id);
+    let from = previous ? getPlayerRenderPosition(player.id, now) : { x: player.x, y: player.y };
+    const jumped = previous && Math.hypot(player.x - from.x, player.y - from.y) > 120;
+    if (!previous || !player.alive || !previous.alive || jumped) {
+      from = { x: player.x, y: player.y };
+    }
+    playerRenderPositions.set(player.id, {
+      fromX: from.x,
+      fromY: from.y,
+      toX: player.x,
+      toY: player.y,
+      startAt: now,
+      duration: !player.alive || jumped ? 0 : duration,
+      alive: player.alive,
+    });
+  }
+
+  for (const id of playerRenderPositions.keys()) {
+    if (!presentIds.has(id)) playerRenderPositions.delete(id);
+  }
+  lastPlayerSnapshotAt = now;
+}
+
+function getPlayerRenderPosition(playerId, now) {
+  const position = playerRenderPositions.get(playerId);
+  if (!position || position.duration <= 0) {
+    return position ? { x: position.toX, y: position.toY } : null;
+  }
+  const t = Math.min(1, Math.max(0, (now - position.startAt) / position.duration));
+  return {
+    x: position.fromX + (position.toX - position.fromX) * t,
+    y: position.fromY + (position.toY - position.fromY) * t,
+  };
+}
 
 function populateSubSelect(el, defaultVal) {
   el.innerHTML = '';
@@ -326,6 +371,8 @@ function connectRoom() {
   if (ws) ws.close();
   clearInterval(pingTimer);
   clearInterval(inputTimer);
+  playerRenderPositions.clear();
+  lastPlayerSnapshotAt = 0;
   ws = new WebSocket(url);
 
   ws.addEventListener('open', () => {
@@ -342,13 +389,15 @@ function connectRoom() {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'welcome') {
       myId = msg.playerId;
+      updatePlayerRenderPositions(msg.snapshot.players, performance.now());
       snapshot = msg.snapshot;
       serverOffsetMs = msg.snapshot.now - Date.now();
       syncUI();
     } else if (msg.type === 'state') {
+      const now = performance.now();
+      updatePlayerRenderPositions(msg.snapshot.players, now);
       snapshot = msg.snapshot;
       serverOffsetMs = msg.snapshot.now - Date.now();
-      const now = performance.now();
       for (const b of msg.beams) {
         activeBeams.push({ ...b, spawnAt: now });
         sfx.laser(b.segments.length > 1);
@@ -782,9 +831,10 @@ function render(nowPerf) {
 
     // Aim guide for local player
     if (me && me.alive && snapshot.phase === 'playing') {
+      const mePosition = getPlayerRenderPosition(me.id, nowPerf) || me;
       const maxBounces = me.buffs && me.buffs.reflect > serverNow ? 2 : 1;
       const guideSegs = castGuideRay(
-        { x: me.x, y: me.y },
+        mePosition,
         { x: Math.cos(me.angle), y: Math.sin(me.angle) },
         map.walls,
         maxBounces
@@ -810,9 +860,10 @@ function render(nowPerf) {
 
       const jumping = p.jumpingUntil > serverNow;
       const scale = jumping ? 1.28 : 1;
+      const position = getPlayerRenderPosition(p.id, nowPerf) || p;
 
       ctx.save();
-      ctx.translate(p.x, p.y);
+      ctx.translate(position.x, position.y);
 
       // Shadow when jumping
       if (jumping) {
@@ -853,13 +904,13 @@ function render(nowPerf) {
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f8fafc';
-      ctx.fillText(p.name, p.x, p.y - 28);
+      ctx.fillText(p.name, position.x, position.y - 28);
 
       const bw = 36;
       ctx.fillStyle = '#090e1a';
-      ctx.fillRect(p.x - bw / 2, p.y - 24, bw, 4);
+      ctx.fillRect(position.x - bw / 2, position.y - 24, bw, 4);
       ctx.fillStyle = p.hp / p.maxHp > 0.4 ? '#34d399' : '#fb7185';
-      ctx.fillRect(p.x - bw / 2, p.y - 24, bw * (p.hp / p.maxHp), 4);
+      ctx.fillRect(position.x - bw / 2, position.y - 24, bw * (p.hp / p.maxHp), 4);
       ctx.restore();
     }
 

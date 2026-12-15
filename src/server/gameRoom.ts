@@ -53,6 +53,8 @@ interface PlayerRuntime {
     sub1: boolean;
     sub2: boolean;
   };
+  lastInputAt: number;
+  lastInputSeq: number;
   dashUntil: number;
   dashDir: Vec2;
 }
@@ -290,6 +292,8 @@ export class GameRoom extends DurableObject<Env> {
         this.players.set(playerId, player);
         this.runtime.set(playerId, {
           input: { moveX: 0, moveY: 0, lockAim: false, fire: false, sub1: false, sub2: false },
+          lastInputAt: Date.now(),
+          lastInputSeq: -1,
           dashUntil: 0,
           dashDir: { x: 1, y: 0 },
         });
@@ -311,6 +315,9 @@ export class GameRoom extends DurableObject<Env> {
       case 'input': {
         const rt = this.runtime.get(playerId);
         if (!rt) return;
+        if (msg.seq <= rt.lastInputSeq) return;
+        rt.lastInputSeq = msg.seq;
+        rt.lastInputAt = Date.now();
         rt.input = {
           moveX: Math.max(-1, Math.min(1, msg.moveX)),
           moveY: Math.max(-1, Math.min(1, msg.moveY)),
@@ -502,6 +509,9 @@ export class GameRoom extends DurableObject<Env> {
 
       const rt = this.runtime.get(p.id);
       if (!rt) continue;
+      if (now - rt.lastInputAt > 300) {
+        rt.input = { moveX: 0, moveY: 0, lockAim: false, fire: false, sub1: false, sub2: false };
+      }
 
       // Movement
       let speed = BASE_SPEED;

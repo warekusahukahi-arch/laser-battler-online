@@ -456,6 +456,31 @@ window.addEventListener('keyup', (e) => {
   }
 });
 
+function releaseAllControls() {
+  keys.clear();
+  if (snapshot?.phase === 'playing') {
+    send({
+      type: 'input',
+      seq: ++seq,
+      moveX: 0,
+      moveY: 0,
+      lockAim: false,
+      fire: false,
+      sub1: false,
+      sub2: false,
+    });
+  }
+}
+
+window.addEventListener('blur', releaseAllControls);
+window.addEventListener('pagehide', releaseAllControls);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseAllControls();
+});
+document.addEventListener('focusin', (event) => {
+  if (['INPUT', 'SELECT'].includes(event.target?.tagName)) releaseAllControls();
+});
+
 function sendInput() {
   if (!snapshot || snapshot.phase !== 'playing') return;
   let moveX = 0;

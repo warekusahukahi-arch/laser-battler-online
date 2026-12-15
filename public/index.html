@@ -15,7 +15,7 @@
         <h1 class="game-title">LASER BATTLER <span>ONLINE</span></h1>
         <p class="subtitle">壁反射レーザーとサブ装備で戦う2Dオンライン対戦アクション</p>
 
-        <div class="form-grid">
+        <div class="form-grid connect-grid">
           <div class="field">
             <label for="input-name">プレイヤー名</label>
             <input id="input-name" type="text" maxlength="14" placeholder="PLAYER" value="BATTLER" />
@@ -26,6 +26,13 @@
               <input id="input-room" type="text" maxlength="8" placeholder="MAIN" value="MAIN" />
               <button id="btn-random-room" class="btn secondary" type="button" title="ランダム生成">🎲</button>
             </div>
+          </div>
+          <div class="field">
+            <label for="input-mode">新規ルームのモード</label>
+            <select id="input-mode">
+              <option value="deathmatch">個人戦 (デスマッチ)</option>
+              <option value="team">チーム戦 (RED vs BLUE)</option>
+            </select>
           </div>
         </div>
 

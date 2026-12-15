@@ -287,6 +287,10 @@ export class GameRoom extends DurableObject<Env> {
         });
         if (!this.hostId) {
           this.hostId = playerId;
+          if (msg.mode === 'team' || msg.mode === 'deathmatch') {
+            this.settings.mode = msg.mode;
+            this.rebalanceTeams();
+          }
         }
         this.sendTo(ws, {
           type: 'welcome',
@@ -588,7 +592,7 @@ export class GameRoom extends DurableObject<Env> {
 
       // Fire main laser
       if (rt.input.fire && now >= p.laserReadyAt && p.jumpingUntil <= now) {
-        const cd = p.buffs.rapid ? LASER_COOLDOWN_MS * 0.55 : LASER_COOLDOWN_MS;
+        const cd = p.buffs.rapid ? LASER_COOLDOWN_MS * 0.7 : LASER_COOLDOWN_MS;
         p.laserReadyAt = now + cd;
         this.fireLaser(p, map.walls, allPlayers, now);
       }

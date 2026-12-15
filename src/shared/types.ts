@@ -14,7 +14,7 @@ export const PLAYER_RADIUS = 18;
 export const MAX_PLAYERS = 6;
 
 export const BASE_SPEED = 240; // px/sec
-export const LASER_COOLDOWN_MS = 480;
+export const LASER_COOLDOWN_MS = 600;
 export const LASER_DAMAGE = 38;
 export const MAX_HP = 100;
 export const RESPAWN_TIME_MS = 1800;
@@ -207,6 +207,7 @@ export type ClientMessage =
       name: string;
       sub1: SubWeaponId;
       sub2: SubWeaponId;
+      mode?: GameMode;
     }
   | {
       type: 'input';

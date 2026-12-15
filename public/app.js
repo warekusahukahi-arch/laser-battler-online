@@ -276,6 +276,7 @@ function connectRoom() {
   const roomCode = ($('input-room').value.trim() || 'MAIN').toUpperCase();
   const sub1 = $('select-sub1').value;
   const sub2 = $('select-sub2').value;
+  const mode = $('input-mode').value;
 
   $('lobby-sub1').value = sub1;
   $('lobby-sub2').value = sub2;
@@ -291,7 +292,7 @@ function connectRoom() {
   ws = new WebSocket(url);
 
   ws.addEventListener('open', () => {
-    send({ type: 'join', name, sub1, sub2 });
+    send({ type: 'join', name, sub1, sub2, mode });
     screenTitle.classList.remove('active');
     screenGame.classList.add('active');
     $('hud-room').textContent = roomCode;
